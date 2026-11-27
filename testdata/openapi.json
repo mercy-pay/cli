@@ -125,6 +125,21 @@
                                 "rejected"
                               ]
                             },
+                            "verification_status": {
+                              "type": "string",
+                              "description": "Où en est le dossier de vérification, plus précis que `kyc_status`. `action_required` : l'équipe attend une réponse ; `suspended` ou `expired` : les retraits sont en pause, les encaissements continuent.",
+                              "enum": [
+                                "draft",
+                                "submitted",
+                                "in_review",
+                                "action_required",
+                                "resubmitted",
+                                "approved",
+                                "rejected",
+                                "suspended",
+                                "expired"
+                              ]
+                            },
                             "default_currency": {
                               "type": "string",
                               "description": "Devise par défaut"
@@ -157,7 +172,7 @@
                                 "merchant",
                                 "customer"
                               ],
-                              "description": "Qui paie les frais de vos paiements"
+                              "description": "Ancien champ, gardé pour les intégrations existantes : `customer` seulement si vos clients paient les frais par carte et par mobile money, sinon `merchant`. Lisez plutôt `card.paid_by` et `mobile_money.paid_by`."
                             },
                             "exempt": {
                               "type": "boolean",
@@ -166,19 +181,42 @@
                             "mobile_money": {
                               "type": "object",
                               "properties": {
+                                "paid_by": {
+                                  "type": "string",
+                                  "enum": [
+                                    "merchant",
+                                    "customer"
+                                  ],
+                                  "description": "Qui paie les frais des paiements mobile money"
+                                },
                                 "rate_bps": {
                                   "type": "integer",
-                                  "description": "Taux en points de base (350 = 3,5 %)"
+                                  "description": "Taux de base en points de base (350 = 3,5 %). Le taux réel dépend de l'opérateur : voir `by_operator`."
                                 },
                                 "negotiated": {
                                   "type": "boolean",
                                   "description": "`true` si ce taux n'est pas le tarif public : taux négocié pour vous, ou exonération (vous ne payez que le coût du prestataire)"
+                                },
+                                "by_operator": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "integer"
+                                  },
+                                  "description": "Taux appliqué pour vous, par code opérateur, en points de base"
                                 }
                               }
                             },
                             "card": {
                               "type": "object",
                               "properties": {
+                                "paid_by": {
+                                  "type": "string",
+                                  "enum": [
+                                    "merchant",
+                                    "customer"
+                                  ],
+                                  "description": "Qui paie les frais des paiements par carte"
+                                },
                                 "rate_bps": {
                                   "type": "integer",
                                   "description": "Taux en points de base (350 = 3,5 %)"
@@ -200,7 +238,15 @@
                               "type": "object",
                               "properties": {
                                 "rate_bps": {
-                                  "type": "integer"
+                                  "type": "integer",
+                                  "description": "Taux d'un retrait de solde carte, en points de base. Vers un numéro mobile money, voir `by_operator`."
+                                },
+                                "by_operator": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "integer"
+                                  },
+                                  "description": "Taux de retrait appliqué pour vous, par code opérateur, en points de base"
                                 }
                               }
                             },
@@ -270,7 +316,7 @@
                               "additionalProperties": {
                                 "type": "integer"
                               },
-                              "description": "Montant maximum d'un retrait, en unités mineures, par devise"
+                              "description": "Montant maximum d'un retrait, en unités mineures, par devise. Pour un partenaire de transfert, le plafond convenu avec vous remplace celui de la plateforme dans la devise concernée."
                             },
                             "payout_requests_per_hour": {
                               "type": "integer",
@@ -291,6 +337,26 @@
                                 "currency": {
                                   "type": "string",
                                   "description": "Devise du seuil et du plafond, celle de votre compte"
+                                },
+                                "by_currency": {
+                                  "type": "array",
+                                  "description": "Pour un partenaire de transfert : ses seuils dans chaque autre devise qu'il verse. Vide pour les autres comptes.",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "currency": {
+                                        "type": "string"
+                                      },
+                                      "max_amount": {
+                                        "type": "integer",
+                                        "description": "Sans validation jusqu'à ce montant par retrait, en unités mineures"
+                                      },
+                                      "daily_max": {
+                                        "type": "integer",
+                                        "description": "Sans validation jusqu'à ce total par jour, en unités mineures"
+                                      }
+                                    }
+                                  }
                                 }
                               }
                             }
@@ -343,6 +409,7 @@
                       "name": "Boutique Ada",
                       "status": "active",
                       "kyc_status": "approved",
+                      "verification_status": "approved",
                       "default_currency": "XAF"
                     },
                     "api_key": {
@@ -419,6 +486,10 @@
                   "country": {
                     "type": "string",
                     "description": "Pays mobile money du client. Le montant est alors converti dans sa devise si besoin. Interdit pour une carte."
+                  },
+                  "provider": {
+                    "type": "string",
+                    "description": "Opérateur mobile money du client (code, par exemple `MTN_MOMO_CMR`). Chaque opérateur a son propre taux. Sans lui, le devis prend l'opérateur le plus cher du pays : le paiement réel ne coûte jamais plus. Interdit pour une carte."
                   }
                 }
               },
@@ -426,7 +497,8 @@
                 "amount": 10000,
                 "currency": "XAF",
                 "payment_method": "mobile_money",
-                "country": "CMR"
+                "country": "CMR",
+                "provider": "MTN_MOMO_CMR"
               }
             }
           }
@@ -467,6 +539,12 @@
                             "null"
                           ]
                         },
+                        "provider": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "fee_paid_by": {
                           "type": "string",
                           "enum": [
@@ -502,6 +580,7 @@
                     "currency": "XAF",
                     "payment_method": "mobile_money",
                     "country": "CMR",
+                    "provider": "MTN_MOMO_CMR",
                     "fee_paid_by": "merchant",
                     "amount_customer_pays": 10000,
                     "charged_currency": "XAF",
@@ -780,6 +859,14 @@
                       ]
                     },
                     "description": "Ne proposer que ces moyens. Par exemple `[\"mobile_money\"]` si vous encaissez déjà la carte ailleurs. Absent : tous les moyens ouverts."
+                  },
+                  "preferred_payment_method": {
+                    "type": "string",
+                    "enum": [
+                      "mobile_money",
+                      "card"
+                    ],
+                    "description": "Le moyen sur lequel la page s'ouvre. Votre client peut toujours passer à un autre moyen proposé. Doit faire partie de `payment_method_types` quand vous l'envoyez. Absent : mobile money d'abord."
                   },
                   "allowed_countries": {
                     "type": "array",
@@ -1652,7 +1739,6 @@
                 "type": "object",
                 "required": [
                   "from_wallet",
-                  "to_wallet",
                   "amount"
                 ],
                 "properties": {
@@ -1662,7 +1748,11 @@
                   },
                   "to_wallet": {
                     "type": "string",
-                    "description": "Le solde à créditer (`wal_…`)"
+                    "description": "Le solde à créditer (`wal_…`). Donnez `to_wallet` ou `to_provider`, pas les deux."
+                  },
+                  "to_provider": {
+                    "type": "string",
+                    "description": "Un opérateur du même pays que le solde débité, par exemple `ORANGE_CMR`. Son solde est ouvert s'il n'existe pas encore. Donnez `to_wallet` ou `to_provider`, pas les deux."
                   },
                   "amount": {
                     "type": "integer",
@@ -1823,6 +1913,40 @@
                     "type": "object",
                     "additionalProperties": true,
                     "description": "Vos données libres (jusqu'à 50 clés, valeurs de 500 caractères au plus), renvoyées dans les réponses et les webhooks. Par exemple votre numéro de commande."
+                  },
+                  "client_reference": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "description": "Votre référence du transfert (lettres, chiffres, `._:/-`). Unique par compte et par environnement : une deuxième demande avec la même référence répond `409` avec l'identifiant du retrait déjà créé, même après l'expiration de la clé d'idempotence. Obligatoire pour un partenaire de transfert."
+                  },
+                  "sender": {
+                    "type": "object",
+                    "description": "La personne qui a envoyé l'argent. Obligatoire pour un partenaire de transfert.",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "country": {
+                        "type": "string",
+                        "description": "Code ISO 3 du pays, par exemple `FRA`"
+                      }
+                    }
+                  },
+                  "recipient": {
+                    "type": "object",
+                    "description": "La personne qui reçoit l'argent.",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "maxLength": 200
+                      }
+                    }
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "L'objet du transfert, par exemple « Soutien familial ». Obligatoire pour un partenaire de transfert."
                   }
                 }
               },
@@ -2150,6 +2274,10 @@
                     "description": "Titre affiché au client",
                     "maxLength": 255
                   },
+                  "slug": {
+                    "type": "string",
+                    "description": "L'adresse du lien (`/payer/robe-wax-bleue`) : 3 à 60 caractères, lettres minuscules sans accent, chiffres et tirets. Sans elle, une adresse courte est choisie. Modifiable tant que le lien n'a reçu aucun paiement ; l'ancienne adresse continue de mener au lien."
+                  },
                   "description": {
                     "type": "string",
                     "description": "Description",
@@ -2428,6 +2556,7 @@
                     "collect_address": false,
                     "after_payment_message": "Merci, vous recevrez vos accès par e-mail.",
                     "is_active": true,
+                    "state": "active",
                     "max_uses": 30,
                     "uses_count": 12,
                     "views_count": 240,
@@ -2589,6 +2718,7 @@
                       "collect_address": false,
                       "after_payment_message": "Merci, vous recevrez vos accès par e-mail.",
                       "is_active": true,
+                      "state": "active",
                       "max_uses": 30,
                       "uses_count": 12,
                       "views_count": 240,
@@ -2685,6 +2815,7 @@
                     "collect_address": false,
                     "after_payment_message": "Merci, vous recevrez vos accès par e-mail.",
                     "is_active": true,
+                    "state": "active",
                     "max_uses": 30,
                     "uses_count": 12,
                     "views_count": 240,
@@ -2742,6 +2873,10 @@
                     "type": "string",
                     "description": "Titre affiché au client",
                     "maxLength": 255
+                  },
+                  "slug": {
+                    "type": "string",
+                    "description": "L'adresse du lien (`/payer/robe-wax-bleue`) : 3 à 60 caractères, lettres minuscules sans accent, chiffres et tirets. Sans elle, une adresse courte est choisie. Modifiable tant que le lien n'a reçu aucun paiement ; l'ancienne adresse continue de mener au lien."
                   },
                   "description": {
                     "type": "string",
@@ -2982,6 +3117,7 @@
                     "collect_address": false,
                     "after_payment_message": "Merci, vous recevrez vos accès par e-mail.",
                     "is_active": false,
+                    "state": "inactive",
                     "max_uses": 30,
                     "uses_count": 12,
                     "views_count": 240,
@@ -3122,6 +3258,7 @@
                     "collect_address": false,
                     "after_payment_message": "Merci, vous recevrez vos accès par e-mail.",
                     "is_active": false,
+                    "state": "inactive",
                     "max_uses": 30,
                     "uses_count": 12,
                     "views_count": 240,
@@ -3133,6 +3270,210 @@
                       "course": "laravel"
                     },
                     "url": "https://mercy-pay.com/payer/k3j9x2pq"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/payment_links/{id}/unarchive": {
+      "post": {
+        "tags": [
+          "Liens de paiement"
+        ],
+        "operationId": "unarchivePaymentLink",
+        "summary": "Désarchiver un lien",
+        "description": "Remet un lien archivé dans la liste, en pause (`is_active: false`). Activez-le ensuite avec une mise à jour `active: true`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Identifiant du lien (`plink_…`)"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Le lien désarchivé, en pause",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PaymentLink"
+                    }
+                  }
+                },
+                "example": {
+                  "data": {
+                    "id": "plink_2d8f4b6a1c3e4a5f9b7d8e0f2a4c6b18",
+                    "object": "payment_link",
+                    "livemode": false,
+                    "created": "2026-11-07T09:00:00+00:00",
+                    "type": "one_time",
+                    "pricing_mode": "options",
+                    "title": "Formation Laravel",
+                    "description": "Deux jours en présentiel à Yaoundé",
+                    "amount": null,
+                    "minimum_amount": null,
+                    "currency": "XAF",
+                    "price_options": [
+                      {
+                        "id": 31,
+                        "label": "Solo",
+                        "amount": 100000
+                      },
+                      {
+                        "id": 32,
+                        "label": "Équipe de 5",
+                        "amount": 400000
+                      }
+                    ],
+                    "items": [],
+                    "custom_fields": [
+                      {
+                        "id": "company",
+                        "type": "text",
+                        "label": "Entreprise",
+                        "required": true
+                      }
+                    ],
+                    "collect_phone": true,
+                    "collect_address": false,
+                    "after_payment_message": "Merci, vous recevrez vos accès par e-mail.",
+                    "is_active": false,
+                    "state": "inactive",
+                    "max_uses": 30,
+                    "uses_count": 12,
+                    "views_count": 240,
+                    "expires_at": null,
+                    "archived_at": null,
+                    "success_url": null,
+                    "cancel_url": null,
+                    "metadata": {
+                      "course": "laravel"
+                    },
+                    "url": "https://mercy-pay.com/payer/k3j9x2pq"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/payment_links/{id}/duplicate": {
+      "post": {
+        "tags": [
+          "Liens de paiement"
+        ],
+        "operationId": "duplicatePaymentLink",
+        "summary": "Dupliquer un lien",
+        "description": "Crée une copie en pause du lien : mêmes tarifs, panier et questions, sans ses paiements, ses compteurs ni sa date de fin. C'est la façon de vendre à un autre prix un lien qui a déjà reçu des paiements, dont le prix est alors verrouillé.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Identifiant du lien (`plink_…`)"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "La copie, en pause",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PaymentLink"
+                    }
+                  }
+                },
+                "example": {
+                  "data": {
+                    "id": "plink_7c1e5a9b3d2f4e6a8b0c1d3e5f7a9b2c",
+                    "object": "payment_link",
+                    "livemode": false,
+                    "created": "2026-11-07T09:00:00+00:00",
+                    "type": "one_time",
+                    "pricing_mode": "options",
+                    "title": "Formation Laravel (copie)",
+                    "description": "Deux jours en présentiel à Yaoundé",
+                    "amount": null,
+                    "minimum_amount": null,
+                    "currency": "XAF",
+                    "price_options": [
+                      {
+                        "id": 31,
+                        "label": "Solo",
+                        "amount": 100000
+                      },
+                      {
+                        "id": 32,
+                        "label": "Équipe de 5",
+                        "amount": 400000
+                      }
+                    ],
+                    "items": [],
+                    "custom_fields": [
+                      {
+                        "id": "company",
+                        "type": "text",
+                        "label": "Entreprise",
+                        "required": true
+                      }
+                    ],
+                    "collect_phone": true,
+                    "collect_address": false,
+                    "after_payment_message": "Merci, vous recevrez vos accès par e-mail.",
+                    "is_active": false,
+                    "state": "inactive",
+                    "max_uses": 30,
+                    "uses_count": 0,
+                    "views_count": 0,
+                    "expires_at": null,
+                    "archived_at": null,
+                    "success_url": null,
+                    "cancel_url": null,
+                    "metadata": {
+                      "course": "laravel"
+                    },
+                    "url": "https://mercy-pay.com/payer/m8t4r2wq"
                   }
                 }
               }
@@ -8012,6 +8353,8 @@
                       "refund.succeeded",
                       "refund.failed",
                       "refund.canceled",
+                      "payout.created",
+                      "payout.processing",
                       "payout.paid",
                       "payout.failed",
                       "payout.canceled",
@@ -8538,6 +8881,496 @@
           }
         }
       }
+    },
+    "/api/v1/top_ups": {
+      "get": {
+        "tags": [
+          "Soldes"
+        ],
+        "operationId": "listTopUps",
+        "summary": "Lister les rechargements",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/StartingAfter"
+          },
+          {
+            "$ref": "#/components/parameters/EndingBefore"
+          },
+          {
+            "$ref": "#/components/parameters/CreatedGte"
+          },
+          {
+            "$ref": "#/components/parameters/CreatedLte"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Les rechargements",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "object": {
+                      "type": "string",
+                      "enum": [
+                        "list"
+                      ]
+                    },
+                    "has_more": {
+                      "type": "boolean"
+                    },
+                    "next_cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TopUp"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "object": "list",
+                  "url": "/api/v1/top_ups",
+                  "has_more": false,
+                  "next_cursor": null,
+                  "data": [
+                    {
+                      "id": "tu_6f1e2d3c4b5a49788796a5b4c3d2e1f0",
+                      "object": "top_up",
+                      "livemode": true,
+                      "created": "2026-11-27T10:00:00+00:00",
+                      "amount": 500000,
+                      "currency": "XAF",
+                      "country": "CMR",
+                      "provider": "ORANGE_CMR",
+                      "status": "succeeded",
+                      "url": null,
+                      "expires_at": 1795770000,
+                      "paid_with": "card",
+                      "credited_amount": 485000,
+                      "wallet": "wal_1f3e5d7c9b2a4f6e8d0c2b4a6f8e0d2c",
+                      "credited_at": 1795767000
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        },
+        "description": "Les rechargements de votre solde, du plus récent au plus ancien. Réservé aux partenaires de transfert."
+      },
+      "post": {
+        "tags": [
+          "Soldes"
+        ],
+        "operationId": "createTopUp",
+        "summary": "Recharger le solde",
+        "description": "Ouvre une page de paiement pour recharger votre solde. Réservé aux partenaires de transfert. Payé par mobile money, le montant arrive sur le solde du pays et de l'opérateur qui paient : un pays de la même devise, ou d'une devise que nous convertissons. Payé par carte, avec 3D Secure, il arrive tout de suite sur le solde `provider` choisi, dans la limite du jour convenue avec vous. La commission habituelle s'applique, et un rechargement ne se rembourse pas : récupérez votre argent par un retrait. La page reste ouverte 60 minutes.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyRequired"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "country",
+                  "provider",
+                  "amount"
+                ],
+                "properties": {
+                  "country": {
+                    "type": "string",
+                    "description": "Code ISO 3 du pays, par exemple `CMR`"
+                  },
+                  "provider": {
+                    "type": "string",
+                    "description": "Un opérateur de ce pays, par exemple `ORANGE_CMR`"
+                  },
+                  "amount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Le montant à payer, en unités mineures, dans la devise du pays"
+                  },
+                  "return_url": {
+                    "type": "string",
+                    "description": "L'adresse `https` où revenir après le paiement"
+                  }
+                }
+              },
+              "example": {
+                "country": "CMR",
+                "provider": "ORANGE_CMR",
+                "amount": 500000
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Le rechargement, avec sa page de paiement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TopUp"
+                    }
+                  }
+                },
+                "example": {
+                  "data": {
+                    "id": "tu_6f1e2d3c4b5a49788796a5b4c3d2e1f0",
+                    "object": "top_up",
+                    "livemode": true,
+                    "created": "2026-11-27T10:00:00+00:00",
+                    "amount": 500000,
+                    "currency": "XAF",
+                    "country": "CMR",
+                    "provider": "ORANGE_CMR",
+                    "status": "pending",
+                    "url": "https://mercy-pay.com/paiement/01KAZ6M2Q8V7T3N5R1W9X4Y2Z0",
+                    "expires_at": 1795770000,
+                    "paid_with": null,
+                    "credited_amount": null,
+                    "wallet": null,
+                    "credited_at": null
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "400": {
+            "$ref": "#/components/responses/IdempotencyMissing"
+          }
+        }
+      }
+    },
+    "/api/v1/top_ups/{id}": {
+      "get": {
+        "tags": [
+          "Soldes"
+        ],
+        "operationId": "getTopUp",
+        "summary": "Lire un rechargement",
+        "description": "Un rechargement, avec la même structure que la réponse de création. `status` passe à `succeeded` une fois payé.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Identifiant du rechargement (`tu_…`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Le rechargement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TopUp"
+                    }
+                  }
+                },
+                "example": {
+                  "data": {
+                    "id": "tu_6f1e2d3c4b5a49788796a5b4c3d2e1f0",
+                    "object": "top_up",
+                    "livemode": true,
+                    "created": "2026-11-27T10:00:00+00:00",
+                    "amount": 500000,
+                    "currency": "XAF",
+                    "country": "CMR",
+                    "provider": "ORANGE_CMR",
+                    "status": "succeeded",
+                    "url": null,
+                    "expires_at": 1795770000,
+                    "paid_with": "card",
+                    "credited_amount": 485000,
+                    "wallet": "wal_1f3e5d7c9b2a4f6e8d0c2b4a6f8e0d2c",
+                    "credited_at": 1795767000
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/payout_batches": {
+      "post": {
+        "tags": [
+          "Retraits"
+        ],
+        "operationId": "createPayoutBatch",
+        "summary": "Demander des retraits en lot",
+        "description": "Jusqu'à 100 retraits en un appel. Chaque ligne a la forme de [Demander un retrait](/api/payouts/create), sans `destination_id` (donnez la destination), avec une `client_reference` obligatoire et différente sur chaque ligne. Le lot entier doit tenir dans votre limite de retraits par heure. Une ligne mal formée refuse tout le lot (`422`, avec le numéro de la ligne). Sinon le lot répond `202` et les lignes sont demandées une à une : une ligne refusée n'arrête pas les suivantes. Chaque retrait envoie ses propres webhooks. Suivez le lot avec [Lire un lot](/api/payout-batches/get).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyRequired"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "payouts"
+                ],
+                "properties": {
+                  "payouts": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "type": "object",
+                      "description": "Un retrait, comme le corps de `POST /api/v1/payouts`"
+                    }
+                  }
+                }
+              },
+              "example": {
+                "payouts": [
+                  {
+                    "amount": 4000,
+                    "currency": "XAF",
+                    "destination": {
+                      "type": "mobile_money",
+                      "country": "CMR",
+                      "provider": "MTN_MOMO_CMR",
+                      "phone": "+237680000000"
+                    },
+                    "client_reference": "TRF-2026-0001",
+                    "sender": {
+                      "name": "Awa Diallo",
+                      "country": "FRA"
+                    },
+                    "recipient": {
+                      "name": "Moussa Diallo"
+                    },
+                    "purpose": "Soutien familial"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Le lot, en cours de traitement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PayoutBatch"
+                    }
+                  }
+                },
+                "example": {
+                  "data": {
+                    "id": "pob_2c4e6a8b0d1f4a3c9e7b5d3f1a2c4e6b",
+                    "object": "payout_batch",
+                    "livemode": true,
+                    "created": "2026-11-27T10:00:00+00:00",
+                    "status": "processing",
+                    "total_count": 2,
+                    "succeeded_count": 0,
+                    "failed_count": 0,
+                    "completed_at": null,
+                    "lines": [
+                      {
+                        "line": 1,
+                        "client_reference": "TRF-2026-0001",
+                        "status": "pending",
+                        "payout": null,
+                        "error": null
+                      },
+                      {
+                        "line": 2,
+                        "client_reference": "TRF-2026-0002",
+                        "status": "pending",
+                        "payout": null,
+                        "error": null
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "400": {
+            "$ref": "#/components/responses/IdempotencyMissing"
+          }
+        }
+      }
+    },
+    "/api/v1/payout_batches/{id}": {
+      "get": {
+        "tags": [
+          "Retraits"
+        ],
+        "operationId": "getPayoutBatch",
+        "summary": "Lire un lot de retraits",
+        "description": "Où en est un lot, et pour chaque ligne le retrait créé ou la raison du refus.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Identifiant du lot (`pob_…`)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Le lot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PayoutBatch"
+                    }
+                  }
+                },
+                "example": {
+                  "data": {
+                    "id": "pob_2c4e6a8b0d1f4a3c9e7b5d3f1a2c4e6b",
+                    "object": "payout_batch",
+                    "livemode": true,
+                    "created": "2026-11-27T10:00:00+00:00",
+                    "status": "completed",
+                    "total_count": 2,
+                    "succeeded_count": 1,
+                    "failed_count": 1,
+                    "completed_at": 1795767000,
+                    "lines": [
+                      {
+                        "line": 1,
+                        "client_reference": "TRF-2026-0001",
+                        "status": "created",
+                        "payout": {
+                          "id": "po_a9d4e6f21b3c4e5d8f702c9b6a1e3d48",
+                          "object": "payout",
+                          "livemode": false,
+                          "created": "2026-10-03T10:12:00+00:00",
+                          "amount": 4000,
+                          "fee_amount": 80,
+                          "net_amount": 3920,
+                          "currency": "XAF",
+                          "destination": {
+                            "type": "mobile_money",
+                            "country": "CMR",
+                            "provider": "MTN_MOMO_CMR",
+                            "phone": "237680000000"
+                          },
+                          "status": "processing",
+                          "origin": "api",
+                          "failure_code": null,
+                          "failure_reason": null,
+                          "metadata": null,
+                          "client_reference": "TRF-2026-0001",
+                          "sender": {
+                            "name": "Awa Diallo",
+                            "country": "FRA"
+                          },
+                          "recipient": {
+                            "name": "Moussa Diallo"
+                          },
+                          "purpose": "Soutien familial"
+                        },
+                        "error": null
+                      },
+                      {
+                        "line": 2,
+                        "client_reference": "TRF-2026-0002",
+                        "status": "failed",
+                        "payout": null,
+                        "error": {
+                          "code": "validation_failed",
+                          "message": "Solde insuffisant pour ce montant."
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8839,6 +9672,10 @@
                   }
                 },
                 "description": "Détail par champ refusé, sur une erreur `422`"
+              },
+              "payout": {
+                "type": "string",
+                "description": "Avec `conflict` sur un retrait : l'identifiant (`po_…`) du retrait qui porte déjà cette `client_reference`"
               }
             }
           }
@@ -9179,6 +10016,18 @@
             },
             "description": "Moyens proposés sur la page de paiement. `null` : tous les moyens ouverts."
           },
+          "preferred_payment_method": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "mobile_money",
+              "card",
+              null
+            ],
+            "description": "Le moyen sur lequel la page s'ouvre, s'il a été choisi à la création."
+          },
           "allowed_countries": {
             "type": [
               "array",
@@ -9337,7 +10186,7 @@
           },
           "fee_amount": {
             "type": "integer",
-            "description": "Commission Mercy Pay retenue, 2 % de `amount`."
+            "description": "Commission Mercy Pay retenue, au taux de retrait de l'opérateur du bénéficiaire."
           },
           "net_amount": {
             "type": "integer",
@@ -9430,6 +10279,49 @@
             ],
             "additionalProperties": true,
             "description": "Vos données libres. Voir [Metadata](/developers/metadata)."
+          },
+          "client_reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sender": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "country": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "recipient": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "purpose": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -9678,6 +10570,18 @@
           "is_active": {
             "type": "boolean",
             "description": "`false` : le lien n'accepte plus de paiement"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive",
+              "expired",
+              "sold_out",
+              "archived",
+              "unavailable"
+            ],
+            "description": "Où en est le lien pour un payeur qui l'ouvre maintenant : `active` (payable), `inactive` (en pause), `expired`, `sold_out` (toutes les places prises), `archived`, `unavailable` (la boutique ne peut pas encaisser ou la formule est archivée). Seul `active` se paie."
           },
           "max_uses": {
             "type": [
@@ -10312,6 +11216,8 @@
               "refund.succeeded",
               "refund.failed",
               "refund.canceled",
+              "payout.created",
+              "payout.processing",
               "payout.paid",
               "payout.failed",
               "payout.canceled",
@@ -10373,6 +11279,8 @@
                 "refund.succeeded",
                 "refund.failed",
                 "refund.canceled",
+                "payout.created",
+                "payout.processing",
                 "payout.paid",
                 "payout.failed",
                 "payout.canceled",
@@ -10838,6 +11746,203 @@
               "null"
             ],
             "description": "Le `failure_code` du paiement échoué, quand le numéro en produit un précis"
+          }
+        }
+      },
+      "TopUp": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Identifiant du rechargement (`tu_…`)"
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "top_up"
+            ]
+          },
+          "livemode": {
+            "type": "boolean"
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "amount": {
+            "type": "integer",
+            "description": "Le montant à payer, en unités mineures"
+          },
+          "currency": {
+            "type": "string",
+            "description": "La devise du pays choisi"
+          },
+          "country": {
+            "type": "string",
+            "description": "Code ISO 3 du pays choisi, par exemple `CMR`"
+          },
+          "provider": {
+            "type": "string",
+            "description": "L'opérateur dont le solde est rechargé par carte, par exemple `ORANGE_CMR`"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "succeeded",
+              "expired"
+            ],
+            "description": "`pending` tant que la page de paiement est ouverte, `expired` si elle n'a pas été payée à temps"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "La page de paiement, tant que le rechargement est à payer"
+          },
+          "expires_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Fin de validité de la page de paiement (timestamp Unix)"
+          },
+          "paid_with": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "card",
+              "mobile_money",
+              null
+            ]
+          },
+          "credited_amount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Ce qui a été crédité, commission déduite"
+          },
+          "credited_currency": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "La devise du solde crédité. Différente de `currency` quand un paiement mobile money vient d'un pays d'une autre devise"
+          },
+          "wallet": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Le solde crédité (`wal_…`)"
+          },
+          "credited_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Date du crédit (timestamp Unix)"
+          }
+        }
+      },
+      "PayoutBatch": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Identifiant du lot (`pob_…`)"
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "payout_batch"
+            ]
+          },
+          "livemode": {
+            "type": "boolean"
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "processing",
+              "completed"
+            ],
+            "description": "`completed` une fois chaque ligne traitée"
+          },
+          "total_count": {
+            "type": "integer"
+          },
+          "succeeded_count": {
+            "type": "integer",
+            "description": "Les lignes devenues un retrait"
+          },
+          "failed_count": {
+            "type": "integer",
+            "description": "Les lignes refusées"
+          },
+          "completed_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Fin du traitement (timestamp Unix)"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "line": {
+                  "type": "integer",
+                  "description": "Position dans `payouts`, à partir de 1"
+                },
+                "client_reference": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "created",
+                    "failed"
+                  ]
+                },
+                "payout": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Payout"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Le retrait créé par la ligne. Avec l'erreur `conflict`, le retrait qui portait déjà cette référence"
+                },
+                "error": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "Pourquoi la ligne n'est pas devenue un retrait : `validation_failed` (solde, plafond, opérateur indisponible…), `conflict` (référence déjà utilisée par un autre appel) ou `server_error` (réessayez dans un nouveau lot)"
+                }
+              }
+            }
           }
         }
       }
@@ -11464,6 +12569,162 @@
                       },
                       "data": {
                         "$ref": "#/components/schemas/Refund"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Événement reçu. Tout autre code fait retenter l'envoi."
+          }
+        }
+      }
+    },
+    "payout.created": {
+      "post": {
+        "summary": "Retrait demandé",
+        "description": "Envoyé à vos endpoints abonnés à `payout.created`. Répondez `2xx` dans les 10 secondes ; sinon l'envoi est retenté. Voir [Événements](/developers/webhooks/events).",
+        "operationId": "webhook_payout_created",
+        "tags": [
+          "Événements"
+        ],
+        "parameters": [
+          {
+            "name": "MercyPay-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "`t=<horodatage>,v1=<signature>`. À vérifier avant tout traitement, voir [Sécurité](/developers/webhooks/security)."
+          },
+          {
+            "name": "MercyPay-Event-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Identifiant de l'événement (`evt_…`), le même que `id` dans le corps"
+          },
+          {
+            "name": "MercyPay-Event-Type",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "MercyPay-Delivery-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Identifiant de cet envoi (`whd_…`)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "payout.created"
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/Payout"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Événement reçu. Tout autre code fait retenter l'envoi."
+          }
+        }
+      }
+    },
+    "payout.processing": {
+      "post": {
+        "summary": "Retrait en cours",
+        "description": "Envoyé à vos endpoints abonnés à `payout.processing`. Répondez `2xx` dans les 10 secondes ; sinon l'envoi est retenté. Voir [Événements](/developers/webhooks/events).",
+        "operationId": "webhook_payout_processing",
+        "tags": [
+          "Événements"
+        ],
+        "parameters": [
+          {
+            "name": "MercyPay-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "`t=<horodatage>,v1=<signature>`. À vérifier avant tout traitement, voir [Sécurité](/developers/webhooks/security)."
+          },
+          {
+            "name": "MercyPay-Event-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Identifiant de l'événement (`evt_…`), le même que `id` dans le corps"
+          },
+          {
+            "name": "MercyPay-Event-Type",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "MercyPay-Delivery-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Identifiant de cet envoi (`whd_…`)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "payout.processing"
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/Payout"
                       }
                     }
                   }
