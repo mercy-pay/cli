@@ -13,7 +13,7 @@ import (
 var eventTypes = []string{
 	"payment.succeeded", "payment.failed", "payment.refunded", "payment.disputed", "payment.dispute_closed",
 	"refund.succeeded", "refund.failed", "refund.canceled",
-	"payout.paid", "payout.failed", "payout.canceled",
+	"payout.created", "payout.processing", "payout.paid", "payout.failed", "payout.canceled",
 	"subscription.created", "subscription.updated", "subscription.past_due", "subscription.unpaid",
 	"subscription.paused", "subscription.resumed", "subscription.canceled",
 	"invoice.created", "invoice.upcoming", "invoice.paid", "invoice.canceled", "invoice.payment_failed",

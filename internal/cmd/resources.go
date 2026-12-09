@@ -42,10 +42,15 @@ var operations = []operation{
 	{"wallets", "list", "GET", "/v1/wallets", "Lister les soldes", "listWallets"},
 	{"wallet-transfers", "list", "GET", "/v1/wallet_transfers", "Lister les transferts entre soldes", "listWalletTransfers"},
 	{"wallet-transfers", "create", "POST", "/v1/wallet_transfers", "Transférer entre deux soldes", "createWalletTransfer"},
+	{"top-ups", "create", "POST", "/v1/top_ups", "Recharger un solde", "createTopUp"},
+	{"top-ups", "list", "GET", "/v1/top_ups", "Lister les rechargements", "listTopUps"},
+	{"top-ups", "get", "GET", "/v1/top_ups/{}", "Lire un rechargement", "getTopUp"},
 
 	{"payouts", "create", "POST", "/v1/payouts", "Demander un retrait", "createPayout"},
 	{"payouts", "list", "GET", "/v1/payouts", "Lister les retraits", "listPayouts"},
 	{"payouts", "get", "GET", "/v1/payouts/{}", "Lire un retrait", "getPayout"},
+	{"payout-batches", "create", "POST", "/v1/payout_batches", "Demander des retraits en lot", "createPayoutBatch"},
+	{"payout-batches", "get", "GET", "/v1/payout_batches/{}", "Lire un lot de retraits", "getPayoutBatch"},
 
 	{"payment-links", "create", "POST", "/v1/payment_links", "Créer un lien de paiement", "createPaymentLink"},
 	{"payment-links", "list", "GET", "/v1/payment_links", "Lister les liens", "listPaymentLinks"},
@@ -53,6 +58,8 @@ var operations = []operation{
 	{"payment-links", "update", "PATCH", "/v1/payment_links/{}", "Modifier un lien", "updatePaymentLink"},
 	{"payment-links", "delete", "DELETE", "/v1/payment_links/{}", "Supprimer un lien", "deletePaymentLink"},
 	{"payment-links", "archive", "POST", "/v1/payment_links/{}/archive", "Archiver un lien", "archivePaymentLink"},
+	{"payment-links", "unarchive", "POST", "/v1/payment_links/{}/unarchive", "Désarchiver un lien", "unarchivePaymentLink"},
+	{"payment-links", "duplicate", "POST", "/v1/payment_links/{}/duplicate", "Dupliquer un lien", "duplicatePaymentLink"},
 	{"payment-links", "payments", "GET", "/v1/payment_links/{}/payments", "Lister les paiements d'un lien", "listPaymentLinkPayments"},
 
 	{"plans", "create", "POST", "/v1/plans", "Créer un plan", "createPlan"},
